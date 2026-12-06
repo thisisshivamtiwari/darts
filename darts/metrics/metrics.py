@@ -4415,7 +4415,11 @@ def accuracy(
         remove_nan_union=False,
         is_classification=True,
     )
-    return np.nanmean(np.array(y_true == y_pred, dtype=y_true.dtype), axis=TIME_AX)
+    matches = np.array(y_true == y_pred, dtype=y_true.dtype)
+    if np.issubdtype(y_true.dtype, np.floating):
+        # a missing actual or predicted label is not a wrong prediction: leave it out of the mean
+        matches[np.isnan(y_true) | np.isnan(y_pred)] = np.nan
+    return np.nanmean(matches, axis=TIME_AX)
 
 
 @classification_support

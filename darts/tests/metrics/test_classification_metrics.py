@@ -394,6 +394,75 @@ class TestClassificationMetrics:
             metric(y_true_mv, y_true_mv),
         )
 
+    @pytest.mark.parametrize(
+        "metric",
+        [
+            metrics.accuracy,
+            metrics.precision,
+            metrics.recall,
+            metrics.f1,
+            metrics.confusion_matrix,
+        ],
+    )
+    def test_missing_label_is_skipped(self, metric):
+        """A time step with a missing (NaN) actual or predicted label is left out,
+        like in the other metrics; it is neither a wrong prediction nor an error."""
+        y_true_vals = np.array([0, 1, 1, 0, 1, 0], dtype=float)
+        y_pred_vals = np.array([0, 1, 1, 1, 1, 0], dtype=float)
+
+        # reference: the series without the step that will be missing
+        keep = np.array([True, False, True, True, True, True])
+        score_ref = metric(
+            TimeSeries.from_values(y_true_vals[keep]),
+            TimeSeries.from_values(y_pred_vals[keep]),
+        )
+
+        # missing actual
+        y_true_nan = y_true_vals.copy()
+        y_true_nan[1] = np.nan
+        np.testing.assert_array_equal(
+            metric(
+                TimeSeries.from_values(y_true_nan), TimeSeries.from_values(y_pred_vals)
+            ),
+            score_ref,
+        )
+
+        # missing prediction
+        y_pred_nan = y_pred_vals.copy()
+        y_pred_nan[1] = np.nan
+        np.testing.assert_array_equal(
+            metric(
+                TimeSeries.from_values(y_true_vals), TimeSeries.from_values(y_pred_nan)
+            ),
+            score_ref,
+        )
+
+        # multivariate: the missing step of one component does not affect the other
+        y_true_mv = TimeSeries.from_values(
+            np.stack([y_true_nan, y_true_vals], axis=1), columns=["a", "b"]
+        )
+        y_pred_mv = TimeSeries.from_values(
+            np.stack([y_pred_vals, y_pred_vals], axis=1), columns=["a", "b"]
+        )
+        score_mv = metric(y_true_mv, y_pred_mv, component_reduction=None)
+        score_a = metric(
+            TimeSeries.from_values(y_true_nan), TimeSeries.from_values(y_pred_vals)
+        )
+        score_b = metric(
+            TimeSeries.from_values(y_true_vals), TimeSeries.from_values(y_pred_vals)
+        )
+        np.testing.assert_array_equal(score_mv[0], score_a)
+        np.testing.assert_array_equal(score_mv[1], score_b)
+
+    def test_missing_label_accuracy_value(self):
+        # 5 observed steps all match: the missing one must not count as a miss
+        y_true = TimeSeries.from_values(np.array([0, np.nan, 1, 1, 0, 1]))
+        y_pred = TimeSeries.from_values(np.array([0, 1, 1, 1, 0, 1], dtype=float))
+        assert metrics.accuracy(y_true, y_pred) == 1.0
+        np.testing.assert_array_equal(
+            metrics.confusion_matrix(y_true, y_pred), np.array([[2, 0], [0, 3]])
+        )
+
     def test_wrong_label_reduction(self):
         y = TimeSeries.from_values(np.array([[4]]))
 

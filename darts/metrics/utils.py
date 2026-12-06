@@ -493,7 +493,8 @@ def _classification_handling(actual_series, pred_series):
     if not pred_series.components.equals(actual_series.components):
         # "<component_name>_p<label>" -> "<component_name>"
         predicted_components = (
-            pred_series.components.str.split(PROBA_SUFFIX)
+            pred_series.components.str
+            .split(PROBA_SUFFIX)
             .str[:-1]
             .str.join(PROBA_SUFFIX)
             .unique()
@@ -977,7 +978,10 @@ def _unique_labels(y_true: np.ndarray, y_pred: np.ndarray) -> list[np.ndarray]:
     for comp_idx in range(y_true.shape[1]):
         labels_true = np.unique(y_true[:, comp_idx])
         labels_pred = np.unique(y_pred[:, comp_idx])
-        labels.append(np.unique(np.concatenate([labels_true, labels_pred])))
+        labels_comp = np.unique(np.concatenate([labels_true, labels_pred]))
+        if np.issubdtype(labels_comp.dtype, np.floating):
+            labels_comp = labels_comp[~np.isnan(labels_comp)]
+        labels.append(labels_comp)
     return labels
 
 
@@ -1008,8 +1012,18 @@ def _confusion_matrix(
     """
     n_comps = y_true.shape[COMP_AX]
 
+    # a missing (NaN) actual or predicted label is left out, as in the other metrics
+    is_missing = np.zeros(y_true.shape, dtype=bool)
+    if np.issubdtype(y_true.dtype, np.floating):
+        is_missing = np.isnan(y_true) | np.isnan(y_pred)
+    if is_missing.any():
+        y_true = np.where(is_missing, np.nan, y_true)
+        y_pred = np.where(is_missing, np.nan, y_pred)
+
     # global unique labels
     labels_all = np.unique(np.concatenate([y_true, y_pred]))
+    if np.issubdtype(labels_all.dtype, np.floating):
+        labels_all = labels_all[~np.isnan(labels_all)]
 
     # optionally, add user labels (might not be present in global labels)
     if labels is not None:
@@ -1037,6 +1051,9 @@ def _confusion_matrix(
                 conf_matrix[0, comp_idx, :, label_to_idx[label]] = np.nan
 
         for t_i, p_i in zip(y_true[:, comp_idx, 0], y_pred[:, comp_idx, 0]):
+            if t_i not in label_to_idx:
+                # NaN: both labels are missing at this step
+                continue
             conf_matrix[0, comp_idx, label_to_idx[t_i], label_to_idx[p_i]] += 1
 
     multilabel_conf_matrix = None

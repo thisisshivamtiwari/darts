@@ -46,6 +46,7 @@ but cannot always guarantee backwards compatibility. Changes that may **break co
 
 **Fixed**
 
+- Fixed the classification metrics (`accuracy()`, `precision()`, `recall()`, `f1()` and `confusion_matrix()`) counting a time step with a missing (NaN) actual or predicted label as a wrong prediction, or failing with a `KeyError`. Those steps are now left out, as in the other metrics. [#3424](https://github.com/unit8co/darts/issues/3424) by [Shivam Tiwari](https://github.com/thisisshivamtiwari).
 - Fixed `TimeSeries.window_transform()` shifting the rolling window twice with `mode="rolling"`, `closed="neither"` and `include_current=False`, which dropped the most recent past value. [#3413](https://github.com/unit8co/darts/pull/3413) by [Dennis Bader](https://github.com/dennisbader).
 - Fixed `NegativeBinomialLikelihood` producing NaN training loss or raising a `ValueError` on invalid distribution parameters when softplus underflowed `mu` and `alpha` to zero for very negative network outputs, e.g. when fitting torch models on unscaled count data. [#3322](https://github.com/unit8co/darts/pull/3322) by [hskl18](https://github.com/hskl18).
 - Fixed `TimeSeries.slice()` returning wrong slices for integer-indexed series with off-grid start or end values. [#3382](https://github.com/unit8co/darts/pull/3382) by [Abhijeet Kumar](https://github.com/abhi478jeetur-rgb).
